@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test / coverage
+.coverage
+htmlcov/
+
+# Environment files
+.env.*
+!.env.example
+
+# AWS credentials and configuration
+.aws/
+.aws-credentials
+credentials
+config
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Docker credentials
+.docker/
+docker-ecr-session/
+
+# Local AWS deployment artifacts
+.aws-sam/
