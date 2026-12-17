@@ -1,0 +1,84 @@
+{
+    "taskRoleArn":  "arn:aws:iam::557075685313:role/fastapi-prod-task-role",
+    "networkMode":  "awsvpc",
+    "cpu":  "256",
+    "runtimePlatform":  {
+                            "operatingSystemFamily":  "LINUX",
+                            "cpuArchitecture":  "X86_64"
+                        },
+    "memory":  "512",
+    "executionRoleArn":  "arn:aws:iam::557075685313:role/fastapi-prod-execution-role",
+    "requiresCompatibilities":  [
+                                    "FARGATE"
+                                ],
+    "containerDefinitions":  [
+                                 {
+                                     "healthCheck":  {
+                                                         "retries":  3,
+                                                         "command":  [
+                                                                         "CMD-SHELL",
+                                                                         "python -c \"import urllib.request; urllib.request.urlopen(\u0027http://127.0.0.1:8000/health\u0027, timeout=3)\" || exit 1"
+                                                                     ],
+                                                         "timeout":  5,
+                                                         "interval":  30,
+                                                         "startPeriod":  10
+                                                     },
+                                     "logConfiguration":  {
+                                                              "logDriver":  "awslogs",
+                                                              "options":  {
+                                                                              "awslogs-region":  "us-east-1",
+                                                                              "awslogs-stream-prefix":  "ecs",
+                                                                              "awslogs-group":  "/ecs/fastapi-prod-api"
+                                                                          }
+                                                          },
+                                     "essential":  true,
+                                     "name":  "fastapi-api",
+                                     "environment":  [
+                                                         {
+                                                             "value":  "Production FastAPI Service",
+                                                             "name":  "APP_NAME"
+                                                         },
+                                                         {
+                                                             "value":  "1.0.0",
+                                                             "name":  "APP_VERSION"
+                                                         },
+                                                         {
+                                                             "value":  "production",
+                                                             "name":  "APP_ENVIRONMENT"
+                                                         },
+                                                         {
+                                                             "value":  "INFO",
+                                                             "name":  "LOG_LEVEL"
+                                                         }
+                                                     ],
+                                     "portMappings":  [
+                                                          {
+                                                              "protocol":  "tcp",
+                                                              "containerPort":  8000
+                                                          }
+                                                      ],
+                                     "secrets":  [
+                                                     {
+                                                         "valueFrom":  "arn:aws:secretsmanager:us-east-1:557075685313:secret:fastapi-prod/app-CsMhoN:APP_SECRET_KEY::",
+                                                         "name":  "APP_SECRET_KEY"
+                                                     }
+                                                 ],
+                                     "image":  "557075685313.dkr.ecr.us-east-1.amazonaws.com/fastapi-prod-api:13c63edf720c0b533ece742993fb0d1105585f18-49988828665-1"
+                                 }
+                             ],
+    "family":  "fastapi-prod-api-task",
+    "tags":  [
+                 {
+                     "key":  "Project",
+                     "value":  "FastAPI-AWS-ECS"
+                 },
+                 {
+                     "key":  "Environment",
+                     "value":  "Tutorial"
+                 },
+                 {
+                     "key":  "ManagedBy",
+                     "value":  "Manual"
+                 }
+             ]
+}

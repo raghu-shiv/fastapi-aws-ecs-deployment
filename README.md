@@ -84,15 +84,15 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 Open these URLs:
 
-| URL | Purpose |
-|---|---|
-| http://127.0.0.1:8000/ | Service information |
-| http://127.0.0.1:8000/health | ALB/container health check |
-| http://127.0.0.1:8000/health/live | Liveness |
-| http://127.0.0.1:8000/health/ready | Readiness |
-| http://127.0.0.1:8000/api/v1/status | Application status |
-| http://127.0.0.1:8000/api/v1/config | Safe configuration metadata |
-| http://127.0.0.1:8000/docs | Interactive API documentation |
+| URL                                 | Purpose                       |
+| ----------------------------------- | ----------------------------- |
+| http://127.0.0.1:8000/              | Service information           |
+| http://127.0.0.1:8000/health        | ALB/container health check    |
+| http://127.0.0.1:8000/health/live   | Liveness                      |
+| http://127.0.0.1:8000/health/ready  | Readiness                     |
+| http://127.0.0.1:8000/api/v1/status | Application status            |
+| http://127.0.0.1:8000/api/v1/config | Safe configuration metadata   |
+| http://127.0.0.1:8000/docs          | Interactive API documentation |
 
 Stop the development server with `Ctrl+C`.
 
@@ -171,13 +171,13 @@ docker stop fastapi-api-container
 
 ## Configuration reference
 
-| Variable | Default | Description |
-|---|---|---|
-| `APP_NAME` | Production FastAPI Service | Application display name |
-| `APP_VERSION` | 1.0.0 | Application version |
-| `APP_ENVIRONMENT` | development | Runtime environment |
-| `LOG_LEVEL` | INFO | Python logging level |
-| `APP_SECRET_KEY` | unset locally | Example secret, required in production |
+| Variable          | Default                    | Description                            |
+| ----------------- | -------------------------- | -------------------------------------- |
+| `APP_NAME`        | Production FastAPI Service | Application display name               |
+| `APP_VERSION`     | 1.0.0                      | Application version                    |
+| `APP_ENVIRONMENT` | development                | Runtime environment                    |
+| `LOG_LEVEL`       | INFO                       | Python logging level                   |
+| `APP_SECRET_KEY`  | unset locally              | Example secret, required in production |
 
 When `APP_ENVIRONMENT=production`, the application refuses to start unless
 `APP_SECRET_KEY` is configured. The application never returns the secret value
@@ -220,8 +220,131 @@ Before using it for a real workload:
 - Add metrics, alarms, tracing, and dependency-aware readiness checks as needed.
 - Review dependency versions and rebuild images regularly.
 
-## Next phase
+## AWS Production Deployment
 
-The next phase adds the ECR repository, VPC networking, ECS Fargate service,
-Application Load Balancer, IAM roles, Secrets Manager, CloudWatch, and GitHub
-Actions OIDC deployment workflow.
+This phase deploys the FastAPI application to Amazon ECS Fargate using Amazon ECR, an Application Load Balancer, private networking, AWS Secrets Manager, and Amazon CloudWatch.
+
+### Architecture overview
+
+The production environment includes:
+
+- Amazon VPC with two public and two private subnets across two Availability Zones.
+- Internet-facing Application Load Balancer in the public subnets.
+- Amazon ECS cluster running the FastAPI container on AWS Fargate.
+- Private ECS task networking without a public IP address.
+- Amazon ECR for container image storage.
+- NAT Gateway for outbound connectivity from private subnets.
+- AWS Secrets Manager for application secrets.
+- Amazon CloudWatch Logs for centralized application logging.
+- IAM execution and task roles with separate responsibilities.
+
+The current tutorial deployment runs one ECS task. Although the network spans two Availability Zones, this is not a highly available production configuration. It also uses one NAT Gateway.
+
+### Repository deployment files
+
+| File                       | Purpose                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `01-deploy-ecs.ps1`        | Registers the task definition and creates or updates the ECS service.                    |
+| `02-verify-deployment.ps1` | Validates ECS service health, task health, ALB target health, and application endpoints. |
+| `03-cleanup-aws.ps1`       | Cleanup automation for the tutorial AWS resources.                                       |
+| `ecs-task-definition.json` | ECS Fargate task and container configuration.                                            |
+| `ecs-service.json`         | ECS service configuration.                                                               |
+
+The cleanup script is intentionally excluded from the deployment workflow. Review its safeguards before using it.
+
+### GitHub Actions and Amazon ECR
+
+The GitHub Actions workflow performs continuous integration and container image publishing.
+
+The workflow:
+
+1. Checks out the repository.
+2. Sets up the Python environment.
+3. Installs project dependencies.
+4. Runs automated tests.
+5. Builds the Docker image.
+6. Authenticates to AWS using GitHub Actions OIDC.
+7. Pushes the image to the Amazon ECR repository.
+
+OIDC provides temporary AWS credentials without storing long-lived AWS access keys in GitHub repository secrets.
+
+Images are tagged using the Git commit SHA and GitHub Actions run information for traceability.
+
+**Important:** GitHub Actions builds and publishes the image to ECR. It does not directly update the ECS service. ECS deployment is performed separately using the deployment script.
+
+### AWS deployment
+
+The deployment scripts use the AWS CLI and the configured AWS profile.
+
+Default deployment configuration:
+
+| Setting                | Value                      |
+| ---------------------- | -------------------------- |
+| AWS Region             | `us-east-1`                |
+| AWS Profile            | `developwithshiven`        |
+| ECS Cluster            | `fastapi-prod-cluster`     |
+| ECS Service            | `fastapi-prod-api-service` |
+| ECR Repository         | `fastapi-prod-api`         |
+| Task Definition Family | `fastapi-prod-api-task`    |
+| Container Name         | `fastapi-api`              |
+| Container Port         | `8000`                     |
+| CloudWatch Log Group   | `/ecs/fastapi-prod-api`    |
+
+Ensure that the AWS CLI is installed, the required AWS profile is authenticated, and the intended container image is available in ECR before deployment.
+
+Run the deployment script:
+
+```powershell
+.\01-deploy-ecs.ps1
+```
+
+After deployment, run the verification script:
+
+```powershell
+.\02-verify-deployment.ps1
+```
+
+The verification process checks the ECS service deployment, running task, container health, ALB target health, and application endpoints.
+
+### Application access and health checks
+
+The Application Load Balancer exposes the application over HTTP on port 80 and forwards traffic to the FastAPI container on port 8000.
+
+The following endpoints are used for verification:
+
+| Endpoint         | Purpose                                        |
+| ---------------- | ---------------------------------------------- |
+| `/health`        | Application health check                       |
+| `/api/v1/status` | Application status and environment information |
+
+The ALB target group uses `/health` as its health check endpoint.
+
+### Security considerations
+
+- ECS tasks run in private subnets without public IP addresses.
+- The ALB is the public entry point to the application.
+- The ECS security group allows application traffic from the ALB security group.
+- The ECS execution role retrieves the application secret from Secrets Manager.
+- GitHub Actions uses OIDC-based temporary credentials.
+- Application secrets are not stored in the Docker image or source repository.
+- CloudWatch Logs receives application logs through the ECS `awslogs` driver.
+
+### Cost considerations
+
+The AWS infrastructure used in this tutorial can incur charges, including:
+
+- Amazon ECS Fargate compute.
+- Application Load Balancer.
+- NAT Gateway and data processing.
+- Public IPv4 addresses.
+- Amazon ECR storage.
+- CloudWatch Logs.
+- AWS Secrets Manager.
+
+Review the resources running in your AWS account after completing the tutorial and remove resources that are no longer required.
+
+### Cleanup
+
+The repository includes `03-cleanup-aws.ps1` for removing the tutorial infrastructure.
+
+Do not execute the cleanup script while recording or while the application is still needed. Review the script and verify its resource ownership checks and deletion dependencies before execution.

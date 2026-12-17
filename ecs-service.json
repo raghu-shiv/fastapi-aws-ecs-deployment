@@ -1,0 +1,53 @@
+{
+    "launchType":  "FARGATE",
+    "healthCheckGracePeriodSeconds":  60,
+    "serviceName":  "fastapi-prod-api-service",
+    "cluster":  "fastapi-prod-cluster",
+    "deploymentConfiguration":  {
+                                    "maximumPercent":  200,
+                                    "minimumHealthyPercent":  100,
+                                    "deploymentCircuitBreaker":  {
+                                                                     "enable":  true,
+                                                                     "rollback":  true
+                                                                 }
+                                },
+    "platformVersion":  "LATEST",
+    "taskDefinition":  "fastapi-prod-api-task:1",
+    "enableECSManagedTags":  true,
+    "desiredCount":  1,
+    "schedulingStrategy":  "REPLICA",
+    "tags":  [
+                 {
+                     "key":  "Project",
+                     "value":  "FastAPI-AWS-ECS"
+                 },
+                 {
+                     "key":  "Environment",
+                     "value":  "Tutorial"
+                 },
+                 {
+                     "key":  "ManagedBy",
+                     "value":  "Manual"
+                 }
+             ],
+    "networkConfiguration":  {
+                                 "awsvpcConfiguration":  {
+                                                             "subnets":  [
+                                                                             "subnet-0b13ff7d8edb3e60c",
+                                                                             "subnet-0e080722bd4f05a1f"
+                                                                         ],
+                                                             "assignPublicIp":  "DISABLED",
+                                                             "securityGroups":  [
+                                                                                    "sg-0eab39cc6286eb80d"
+                                                                                ]
+                                                         }
+                             },
+    "propagateTags":  "TASK_DEFINITION",
+    "loadBalancers":  [
+                          {
+                              "containerPort":  8000,
+                              "targetGroupArn":  "arn:aws:elasticloadbalancing:us-east-1:557075685313:targetgroup/fastapi-prod-api-tg/ad7f3e4f293e5428",
+                              "containerName":  "fastapi-api"
+                          }
+                      ]
+}
